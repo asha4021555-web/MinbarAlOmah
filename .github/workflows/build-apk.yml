@@ -20,7 +20,7 @@ jobs:
           mkdir -p /tmp/minbar-source
           cp pubspec.yaml /tmp/minbar-source/pubspec.yaml
           cp lib/main.dart /tmp/minbar-source/main.dart
-          flutter --version || true
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -41,30 +41,58 @@ jobs:
           cp /tmp/minbar-source/main.dart lib/main.dart
           flutter pub get
 
-      - name: Configure official release signing
+      - name: Configure signing from the single bundle
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "Official signing secrets are missing. Configure the four Android signing secrets before building a release."
+          set -euo pipefail
+          if [ -z "${SIGNING_BUNDLE:-}" ]; then
+            echo "ANDROID_SIGNING_BUNDLE is empty or missing."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-          cat > android/key.properties <<EOF
-          storePassword=$KEYSTORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=upload-keystore.jks
-          EOF
+          mkdir -p /tmp/android-signing android/app
+          printf '%s' "$SIGNING_BUNDLE" | base64 --decode > /tmp/android-signing/bundle.zip
+          unzip -q /tmp/android-signing/bundle.zip -d /tmp/android-signing/unpacked
+          KEYSTORE="$(find /tmp/android-signing/unpacked -type f \\( -name '*.jks' -o -name '*.keystore' \\) | head -n 1)"
+          PROPERTIES="$(find /tmp/android-signing/unpacked -type f -name 'signing.properties' | head -n 1)"
+          if [ -z "$KEYSTORE" ] || [ -z "$PROPERTIES" ]; then
+            echo "Bundle must contain a .jks/.keystore file and signing.properties."
+            exit 1
+          fi
+          cp "$KEYSTORE" android/app/upload-keystore.jks
+          python3 - "$PROPERTIES" <<'PY'
+          import sys
+          from pathlib import Path
+          src = Path(sys.argv[1])
+          values = {}
+          for raw in src.read_text().splitlines():
+              line = raw.strip()
+              if not line or line.startswith(('#', '!')) or '=' not in line:
+                  continue
+              k, v = line.split('=', 1)
+              values[k.strip()] = v.strip()
+          def pick(*names):
+              for name in names:
+                  if values.get(name):
+                      return values[name]
+              raise SystemExit("signing.properties is missing a required signing field.")
+          store = pick('storePassword', 'store_password')
+          keypass = pick('keyPassword', 'key_password')
+          alias = pick('keyAlias', 'key_alias')
+          out = Path('android/key.properties')
+          out.write_text(
+              f"storePassword={store}\\n"
+              f"keyPassword={keypass}\\n"
+              f"keyAlias={alias}\\n"
+              "storeFile=upload-keystore.jks\\n"
+          )
+          PY
           python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
           marker = "android {"
-          signing = '''    signingConfigs {
+          signing = """    signingConfigs {
                   create("release") {
                       val props = java.util.Properties()
                       val propsFile = rootProject.file("key.properties")
@@ -75,8 +103,9 @@ jobs:
                       keyPassword = props["keyPassword"] as String
                   }
               }
-          '''
-          s = s.replace(marker, marker + "\n" + signing, 1)
+          """
+          if 'create("release")' not in s:
+              s = s.replace(marker, marker + "\\n" + signing, 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
