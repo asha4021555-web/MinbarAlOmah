@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'additional_sermons.dart';
+import 'sermon_model.dart';
 
 void main() => runApp(const MinbarApp());
 
