@@ -37,7 +37,15 @@ jobs:
           set -euo pipefail
           test -n "\${SIGNING_BUNDLE:-}" || { echo "ANDROID_SIGNING_BUNDLE is empty or missing."; exit 1; }
           mkdir -p /tmp/android-signing android/app
-          printf '%s' "$SIGNING_BUNDLE" | base64 --decode > /tmp/android-signing/bundle.zip
+          python3 - <<'PY'
+import os, re, base64
+raw = os.environ['SIGNING_BUNDLE']
+clean = re.sub(r'[^A-Za-z0-9+/=]', '', raw)
+clean += '=' * ((4 - len(clean) % 4) % 4)
+data = base64.b64decode(clean)
+open('/tmp/android-signing/bundle.zip', 'wb').write(data)
+PY
+unzip -tq /tmp/android-signing/bundle.zip
           mkdir -p /tmp/android-signing/unpacked
           unzip -q /tmp/android-signing/bundle.zip -d /tmp/android-signing/unpacked
           KEYSTORE="$(find /tmp/android-signing/unpacked -type f \( -name '*.jks' -o -name '*.keystore' \) | head -n 1)"
