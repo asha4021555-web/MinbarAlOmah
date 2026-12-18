@@ -32,20 +32,20 @@ jobs:
 
       - name: Configure signing from the single bundle
         env:
-          SIGNING_BUNDLE: \${{ secrets.ANDROID_SIGNING_BUNDLE }}
+          SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
         run: |
           set -euo pipefail
-          test -n "\${SIGNING_BUNDLE:-}" || { echo "ANDROID_SIGNING_BUNDLE is empty or missing."; exit 1; }
+          test -n "${SIGNING_BUNDLE:-}" || { echo "ANDROID_SIGNING_BUNDLE is empty or missing."; exit 1; }
           mkdir -p /tmp/android-signing android/app
           python3 - <<'PY'
-import os, re, base64
-raw = os.environ['SIGNING_BUNDLE']
-clean = re.sub(r'[^A-Za-z0-9+/=]', '', raw)
-clean += '=' * ((4 - len(clean) % 4) % 4)
-data = base64.b64decode(clean)
-open('/tmp/android-signing/bundle.zip', 'wb').write(data)
-PY
-unzip -tq /tmp/android-signing/bundle.zip
+          import os, re, base64
+          raw = os.environ['SIGNING_BUNDLE']
+          clean = re.sub(r'[^A-Za-z0-9+/=]', '', raw)
+          clean += '=' * ((4 - len(clean) % 4) % 4)
+          data = base64.b64decode(clean)
+          open('/tmp/android-signing/bundle.zip', 'wb').write(data)
+          PY
+          unzip -tq /tmp/android-signing/bundle.zip
           mkdir -p /tmp/android-signing/unpacked
           unzip -q /tmp/android-signing/bundle.zip -d /tmp/android-signing/unpacked
           KEYSTORE="$(find /tmp/android-signing/unpacked -type f \( -name '*.jks' -o -name '*.keystore' \) | head -n 1)"
@@ -66,10 +66,10 @@ unzip -tq /tmp/android-signing/bundle.zip
                   if values.get(key): return values[key]
               raise SystemExit("Missing signing property.")
           Path("android/key.properties").write_text(
-              "storePassword=" + pick("storePassword", "store_password") + "\n" +
-              "keyPassword=" + pick("keyPassword", "key_password") + "\n" +
-              "keyAlias=" + pick("keyAlias", "key_alias") + "\n" +
-              "storeFile=upload-keystore.jks\n"
+              "storePassword=" + pick("storePassword", "store_password") + "\\n" +
+              "keyPassword=" + pick("keyPassword", "key_password") + "\\n" +
+              "keyAlias=" + pick("keyAlias", "key_alias") + "\\n" +
+              "storeFile=upload-keystore.jks\\n"
           )
           PY
           python3 - <<'PY'
@@ -78,19 +78,19 @@ unzip -tq /tmp/android-signing/bundle.zip
           s = p.read_text()
           marker = "android {"
           block = """    signingConfigs {
-                  create("release") {
-                      val props = java.util.Properties()
-                      val propsFile = rootProject.file("key.properties")
-                      propsFile.inputStream().use { props.load(it) }
-                      storeFile = file(props["storeFile"] as String)
-                      storePassword = props["storePassword"] as String
-                      keyAlias = props["keyAlias"] as String
-                      keyPassword = props["keyPassword"] as String
-                  }
+              create("release") {
+                  val props = java.util.Properties()
+                  val propsFile = rootProject.file("key.properties")
+                  propsFile.inputStream().use { props.load(it) }
+                  storeFile = file(props["storeFile"] as String)
+                  storePassword = props["storePassword"] as String
+                  keyAlias = props["keyAlias"] as String
+                  keyPassword = props["keyPassword"] as String
               }
+          }
           """
           if 'create("release")' not in s:
-              s = s.replace(marker, marker + "\n" + block, 1)
+              s = s.replace(marker, marker + "\\n" + block, 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
