@@ -1,5 +1,7 @@
 # منبر الأمة
 
+[![Build Minbar Al Omah APK](https://github.com/asha4021555-web/MinbarAlOmah/actions/workflows/build-apk.yml/badge.svg)](https://github.com/asha4021555-web/MinbarAlOmah/actions/workflows/build-apk.yml)
+
 تطبيق أندرويد عربي لموسوعة خطب الجمعة.
 
 ## مبادئ المحتوى
