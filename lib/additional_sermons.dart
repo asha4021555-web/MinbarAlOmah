@@ -1,4 +1,4 @@
-import 'main.dart' show Sermon;
+import 'sermon_model.dart';
 
 /// مجموعة موسعة من الخطب. كل خطبة لها مقدمة وخطبتان ودعاء ختامي.
 const additionalSermons = <Sermon>[
