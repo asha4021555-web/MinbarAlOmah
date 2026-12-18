@@ -1,0 +1,92 @@
+name: Build Minbar Al Omah APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Flutter Android project
+        run: |
+          mkdir -p /tmp/minbar-source
+          cp pubspec.yaml /tmp/minbar-source/pubspec.yaml
+          cp lib/main.dart /tmp/minbar-source/main.dart
+          flutter --version || true
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform files
+        run: |
+          flutter create --platforms=android --org com.minbaralomah --project-name minbar_alomah --overwrite .
+          cp /tmp/minbar-source/pubspec.yaml pubspec.yaml
+          mkdir -p lib
+          cp /tmp/minbar-source/main.dart lib/main.dart
+          flutter pub get
+
+      - name: Configure official release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Official signing secrets are missing. Configure the four Android signing secrets before building a release."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "android {"
+          signing = '''    signingConfigs {
+                  create("release") {
+                      val props = java.util.Properties()
+                      val propsFile = rootProject.file("key.properties")
+                      propsFile.inputStream().use { props.load(it) }
+                      storeFile = file(props["storeFile"] as String)
+                      storePassword = props["storePassword"] as String
+                      keyAlias = props["keyAlias"] as String
+                      keyPassword = props["keyPassword"] as String
+                  }
+              }
+          '''
+          s = s.replace(marker, marker + "\n" + signing, 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+          p.write_text(s)
+          PY
+
+      - name: Build signed release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinbarAlOmah-v1.0.0
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
