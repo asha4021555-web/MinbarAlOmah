@@ -77,9 +77,11 @@ jobs:
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
           marker = "android {"
+          if "import java.util.Properties" not in s:
+              s = "import java.util.Properties\\n" + s
           block = """    signingConfigs {
               create("release") {
-                  val props = java.util.Properties()
+                  val props = Properties()
                   val propsFile = rootProject.file("key.properties")
                   propsFile.inputStream().use { props.load(it) }
                   storeFile = file(props["storeFile"] as String)
