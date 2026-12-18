@@ -78,7 +78,7 @@ jobs:
           s = p.read_text()
           marker = "android {"
           if "import java.util.Properties" not in s:
-              s = "import java.util.Properties\\n" + s
+              s = "import java.util.Properties\n" + s
           block = """    signingConfigs {
               create("release") {
                   val props = Properties()
