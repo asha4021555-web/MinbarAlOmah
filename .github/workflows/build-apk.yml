@@ -66,10 +66,10 @@ jobs:
                   if values.get(key): return values[key]
               raise SystemExit("Missing signing property.")
           Path("android/key.properties").write_text(
-              "storePassword=" + pick("storePassword", "store_password") + "\\n" +
-              "keyPassword=" + pick("keyPassword", "key_password") + "\\n" +
-              "keyAlias=" + pick("keyAlias", "key_alias") + "\\n" +
-              "storeFile=upload-keystore.jks\\n"
+              "storePassword=" + pick("storePassword", "store_password") + "\n" +
+              "keyPassword=" + pick("keyPassword", "key_password") + "\n" +
+              "keyAlias=" + pick("keyAlias", "key_alias") + "\n" +
+              "storeFile=upload-keystore.jks\n"
           )
           PY
           python3 - <<'PY'
@@ -90,7 +90,7 @@ jobs:
           }
           """
           if 'create("release")' not in s:
-              s = s.replace(marker, marker + "\\n" + block, 1)
+              s = s.replace(marker, marker + "\n" + block, 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
