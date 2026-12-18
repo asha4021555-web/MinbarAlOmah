@@ -15,12 +15,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare Flutter Android project
-        run: |
-          mkdir -p /tmp/minbar-source
-          cp pubspec.yaml /tmp/minbar-source/pubspec.yaml
-          cp lib/main.dart /tmp/minbar-source/main.dart
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -34,57 +28,40 @@ jobs:
           cache: true
 
       - name: Generate Android platform files
-        run: |
-          flutter create --platforms=android --org com.minbaralomah --project-name minbar_alomah --overwrite .
-          cp /tmp/minbar-source/pubspec.yaml pubspec.yaml
-          mkdir -p lib
-          cp /tmp/minbar-source/main.dart lib/main.dart
-          flutter pub get
+        run: flutter create --platforms=android --org com.minbaralomah --project-name minbar_alomah --overwrite .
 
       - name: Configure signing from the single bundle
         env:
-          SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
+          SIGNING_BUNDLE: \${{ secrets.ANDROID_SIGNING_BUNDLE }}
         run: |
           set -euo pipefail
-          if [ -z "${SIGNING_BUNDLE:-}" ]; then
-            echo "ANDROID_SIGNING_BUNDLE is empty or missing."
-            exit 1
-          fi
+          test -n "\${SIGNING_BUNDLE:-}" || { echo "ANDROID_SIGNING_BUNDLE is empty or missing."; exit 1; }
           mkdir -p /tmp/android-signing android/app
           printf '%s' "$SIGNING_BUNDLE" | base64 --decode > /tmp/android-signing/bundle.zip
+          mkdir -p /tmp/android-signing/unpacked
           unzip -q /tmp/android-signing/bundle.zip -d /tmp/android-signing/unpacked
-          KEYSTORE="$(find /tmp/android-signing/unpacked -type f \\( -name '*.jks' -o -name '*.keystore' \\) | head -n 1)"
+          KEYSTORE="$(find /tmp/android-signing/unpacked -type f \( -name '*.jks' -o -name '*.keystore' \) | head -n 1)"
           PROPERTIES="$(find /tmp/android-signing/unpacked -type f -name 'signing.properties' | head -n 1)"
-          if [ -z "$KEYSTORE" ] || [ -z "$PROPERTIES" ]; then
-            echo "Bundle must contain a .jks/.keystore file and signing.properties."
-            exit 1
-          fi
+          test -n "$KEYSTORE" && test -n "$PROPERTIES" || { echo "Bundle must contain a keystore and signing.properties."; exit 1; }
           cp "$KEYSTORE" android/app/upload-keystore.jks
           python3 - "$PROPERTIES" <<'PY'
           import sys
           from pathlib import Path
-          src = Path(sys.argv[1])
           values = {}
-          for raw in src.read_text().splitlines():
+          for raw in Path(sys.argv[1]).read_text().splitlines():
               line = raw.strip()
-              if not line or line.startswith(('#', '!')) or '=' not in line:
-                  continue
-              k, v = line.split('=', 1)
-              values[k.strip()] = v.strip()
-          def pick(*names):
-              for name in names:
-                  if values.get(name):
-                      return values[name]
-              raise SystemExit("signing.properties is missing a required signing field.")
-          store = pick('storePassword', 'store_password')
-          keypass = pick('keyPassword', 'key_password')
-          alias = pick('keyAlias', 'key_alias')
-          out = Path('android/key.properties')
-          out.write_text(
-              f"storePassword={store}\\n"
-              f"keyPassword={keypass}\\n"
-              f"keyAlias={alias}\\n"
-              "storeFile=upload-keystore.jks\\n"
+              if line and not line.startswith(('#', '!')) and '=' in line:
+                  k, v = line.split('=', 1)
+                  values[k.strip()] = v.strip()
+          def pick(*keys):
+              for key in keys:
+                  if values.get(key): return values[key]
+              raise SystemExit("Missing signing property.")
+          Path("android/key.properties").write_text(
+              "storePassword=" + pick("storePassword", "store_password") + "\n" +
+              "keyPassword=" + pick("keyPassword", "key_password") + "\n" +
+              "keyAlias=" + pick("keyAlias", "key_alias") + "\n" +
+              "storeFile=upload-keystore.jks\n"
           )
           PY
           python3 - <<'PY'
@@ -92,7 +69,7 @@ jobs:
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
           marker = "android {"
-          signing = """    signingConfigs {
+          block = """    signingConfigs {
                   create("release") {
                       val props = java.util.Properties()
                       val propsFile = rootProject.file("key.properties")
@@ -105,7 +82,7 @@ jobs:
               }
           """
           if 'create("release")' not in s:
-              s = s.replace(marker, marker + "\\n" + signing, 1)
+              s = s.replace(marker, marker + "\n" + block, 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
