@@ -9,12 +9,6 @@ const green = Color(0xFF123C32);
 const gold = Color(0xFFC9A45C);
 const paper = Color(0xFFF7F4EC);
 
-class Sermon {
-  final String title, category, intro, first, second, dua;
-  const Sermon(this.title, this.category, this.intro, this.first, this.second, this.dua);
-  String get fullText => '$intro\n\nالخطبة الأولى\n$first\n\nالخطبة الثانية\n$second\n\nالدعاء\n$dua';
-}
-
 const sermons = <Sermon>[
 Sermon('التقوى زاد المؤمن','الإيمان والأخلاق',
 'الحمد لله الذي أمر عباده بتقواه، ووعد المتقين بالفلاح والنجاة، وأشهد أن لا إله إلا الله وحده لا شريك له، وأشهد أن محمدًا عبده ورسوله. أما بعد، فأوصيكم عباد الله ونفسي بتقوى الله.',
